@@ -15,6 +15,16 @@ android {
         versionName = "1.0"
     }
 
+    // Clé fixe (versionnée) : les mises à jour s'installent par-dessus l'ancienne version.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
