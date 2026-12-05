@@ -1,4 +1,4 @@
-package fr.charles.tvremote
+package fr.charles.gfnpad
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -59,7 +59,7 @@ class RemoteActivity : Activity() {
         kbLayout = runCatching {
             KeyLayout.valueOf(prefs().getString("layout", "US") ?: "US")
         }.getOrDefault(KeyLayout.US)
-        RemoteHid.init(this)
+        HidGamepad.init(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -109,23 +109,23 @@ class RemoteActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        RemoteHid.addListener(listener)
+        HidGamepad.addListener(listener)
         updateStatus()
     }
 
     override fun onPause() {
         super.onPause()
-        RemoteHid.keyUp()
-        RemoteHid.consumerUp()
-        RemoteHid.removeListener(listener)
+        HidGamepad.keyUp()
+        HidGamepad.consumerUp()
+        HidGamepad.removeListener(listener)
     }
 
     private fun prefs() = getSharedPreferences("tvremote_ui", Context.MODE_PRIVATE)
 
     private fun updateStatus() {
-        val d = RemoteHid.device
+        val d = HidGamepad.device
         if (d != null) {
-            status.text = "✅  ${RemoteHid.name(d)}"
+            status.text = "✅  ${HidGamepad.name(d)}"
             status.setTextColor(green)
         } else {
             status.text = "⚠️  Non connecté — touche ici pour te reconnecter"
@@ -134,14 +134,14 @@ class RemoteActivity : Activity() {
     }
 
     private fun onStatusClick() {
-        if (RemoteHid.device == null) {
-            RemoteHid.reconnect()
+        if (HidGamepad.device == null) {
+            HidGamepad.reconnect()
             Toast.makeText(this, "Reconnexion…", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun connected(): Boolean {
-        if (RemoteHid.device != null) return true
+        if (HidGamepad.device != null) return true
         val now = System.currentTimeMillis()
         if (now - lastWarn > 2000) {
             lastWarn = now
@@ -182,8 +182,8 @@ class RemoteActivity : Activity() {
         col.addView(JoyPad(
             this,
             canSend = { connected() },
-            onDirection = { RemoteHid.tap(it) },
-            onOk = { RemoteHid.consumerTap(KeyMap.CC_SELECT) },
+            onDirection = { HidGamepad.tap(it) },
+            onOk = { HidGamepad.consumerTap(KeyMap.CC_SELECT) },
         ).apply {
             layoutParams = LinearLayout.LayoutParams(size, size).apply { topMargin = px(14); bottomMargin = px(14) }
         })
@@ -224,7 +224,7 @@ class RemoteActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ ->
-                if (connected()) RemoteHid.tap(KeyMap.ENTER)
+                if (connected()) HidGamepad.tap(KeyMap.ENTER)
                 clearDirect()
                 true
             }
@@ -237,9 +237,9 @@ class RemoteActivity : Activity() {
                     if (suppress || !connected()) return
                     // La TV a le curseur en fin de texte : on efface depuis la modif, puis on retape la fin.
                     val deletes = oldLen - start
-                    if (deletes > 0) RemoteHid.tap(KeyMap.BACKSPACE, times = deletes)
+                    if (deletes > 0) HidGamepad.tap(KeyMap.BACKSPACE, times = deletes)
                     val tail = s.subSequence(start, s.length).toString()
-                    if (tail.isNotEmpty()) RemoteHid.type(tail, kbLayout)
+                    if (tail.isNotEmpty()) HidGamepad.type(tail, kbLayout)
                 }
                 override fun afterTextChanged(s: Editable) {}
             })
@@ -282,7 +282,7 @@ class RemoteActivity : Activity() {
                 val t = paste.text.toString()
                 if (t.isEmpty()) return@button
                 if (!connected()) return@button
-                RemoteHid.type(t, kbLayout)
+                HidGamepad.type(t, kbLayout)
                 Toast.makeText(this@RemoteActivity, "Envoi de ${t.length} caractères…", Toast.LENGTH_SHORT).show()
             })
             addView(button("✕", keyBg, Color.WHITE, 0.5f) { paste.setText("") })
@@ -301,7 +301,7 @@ class RemoteActivity : Activity() {
         r.addView(layoutUs)
         r.addView(layoutFr)
         r.addView(button("Tester", keyBg, green, 0.8f) {
-            if (connected()) RemoteHid.type("azerty é@", kbLayout)
+            if (connected()) HidGamepad.type("azerty é@", kbLayout)
         })
         c3.addView(r)
         col.addView(c3)
@@ -425,10 +425,10 @@ class RemoteActivity : Activity() {
     private fun kbKey(
         label: String, code: Int, w: Int, h: Int, textSize: Float,
         color: Int = keyBg, round: Boolean = false, weight: Float = 0f,
-    ) = key(label, w, h, textSize, color, round, weight, { RemoteHid.keyDown(code) }, { RemoteHid.keyUp() })
+    ) = key(label, w, h, textSize, color, round, weight, { HidGamepad.keyDown(code) }, { HidGamepad.keyUp() })
 
     private fun ccKey(
         label: String, usage: Int, w: Int, h: Int, textSize: Float,
         color: Int = keyBg, round: Boolean = false, weight: Float = 0f,
-    ) = key(label, w, h, textSize, color, round, weight, { RemoteHid.consumerDown(usage) }, { RemoteHid.consumerUp() })
+    ) = key(label, w, h, textSize, color, round, weight, { HidGamepad.consumerDown(usage) }, { HidGamepad.consumerUp() })
 }

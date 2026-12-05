@@ -1,4 +1,4 @@
-package fr.charles.tvremote
+package fr.charles.gfnpad
 
 import android.annotation.SuppressLint
 import android.content.Context

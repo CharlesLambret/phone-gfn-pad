@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.Executors
 
 /**
  * Fait passer le téléphone pour une manette Bluetooth HID standard.
@@ -20,6 +21,8 @@ import android.os.Looper
 object HidGamepad {
 
     private const val REPORT_ID = 1
+    private const val ID_KB = 2
+    private const val ID_CC = 3
     private const val PREFS = "gfnpad"
     private const val KEY_LAST = "last_device"
 
@@ -88,7 +91,7 @@ object HidGamepad {
         private set
     var registered = false
         private set
-    var device: BluetoothDevice? = null
+    @Volatile var device: BluetoothDevice? = null
         private set
     private var state = BluetoothProfile.STATE_DISCONNECTED
     private var pending: BluetoothDevice? = null
@@ -239,7 +242,7 @@ object HidGamepad {
         }
 
         override fun onGetReport(d: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            hid?.replyReport(d, type, id, when (id.toInt()) { REPORT_ID -> lastReport; 3 -> ByteArray(2); else -> ByteArray(8) })
+            hid?.replyReport(d, type, id, when (id.toInt()) { REPORT_ID -> lastReport; ID_CC -> ByteArray(2); else -> ByteArray(8) })
         }
     }
 
@@ -300,12 +303,56 @@ object HidGamepad {
         hid?.sendReport(d, REPORT_ID, r)
     }
 
+    // ------------------------------------------------------------ Envoi des touches
+    // Une seule file d'envoi pour garder l'ordre appui / relâchement.
+    private val worker = Executors.newSingleThreadExecutor()
+    private const val GAP_MS = 12L
+
+    private fun kb(mods: Int, code: Int) {
+        val d = device ?: return
+        hid?.sendReport(d, ID_KB, byteArrayOf(mods.toByte(), 0, code.toByte(), 0, 0, 0, 0, 0))
+    }
+
+    private fun cc(usage: Int) {
+        val d = device ?: return
+        hid?.sendReport(d, ID_CC, byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte()))
+    }
+
+    /** Appui maintenu (la TV gère la répétition), relâché par keyUp(). */
+    fun keyDown(code: Int, mods: Int = 0) = worker.execute { kb(mods, code) }
+    fun keyUp() = worker.execute { kb(0, 0) }
+    fun consumerDown(usage: Int) = worker.execute { cc(usage) }
+    fun consumerUp() = worker.execute { cc(0) }
+
+    fun consumerTap(usage: Int) = worker.execute {
+        cc(usage); Thread.sleep(GAP_MS * 3)
+        cc(0); Thread.sleep(GAP_MS)
+    }
+
+    fun tap(code: Int, mods: Int = 0, times: Int = 1) = worker.execute {
+        repeat(times) {
+            kb(mods, code); Thread.sleep(GAP_MS)
+            kb(0, 0); Thread.sleep(GAP_MS)
+        }
+    }
+
+    /** Tape un texte, caractère par caractère. */
+    fun type(text: String, layout: KeyLayout) {
+        val strokes = KeyMap.strokes(text, layout)
+        worker.execute {
+            for (s in strokes) {
+                kb(s.mods, s.code); Thread.sleep(GAP_MS)
+                kb(0, 0); Thread.sleep(GAP_MS)
+            }
+        }
+    }
+
     fun name(d: BluetoothDevice): String = d.name ?: d.address
 
     fun statusText(): String {
         device?.let { return "✅ Connecté à ${name(it)}" }
         return when {
-            !supported -> "❌ Ce téléphone ne prend pas en charge le mode manette Bluetooth (profil HID Device)."
+            !supported -> "❌ Ce téléphone ne prend pas en charge le mode manette/clavier Bluetooth (profil HID Device)."
             !isBluetoothOn() -> "Bluetooth désactivé."
             hid == null -> "⏳ Initialisation du Bluetooth…"
             gaveUp -> "❌ Le téléphone refuse le mode manette. ${lastError ?: ""}"

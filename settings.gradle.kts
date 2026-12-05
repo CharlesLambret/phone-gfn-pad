@@ -14,4 +14,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "GfnPad"
 include(":app")
-include(":remote")
