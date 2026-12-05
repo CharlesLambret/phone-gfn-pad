@@ -20,23 +20,63 @@ import java.util.concurrent.Executors
 @SuppressLint("MissingPermission")
 object RemoteHid {
 
-    private const val ID_KB = 1
-    private const val ID_CC = 2
+    private const val ID_KB = 2
+    private const val ID_CC = 3
     private const val PREFS = "tvremote"
     private const val KEY_LAST = "last_device"
 
     /** Clavier (rapport 1) + touches multimédia / télécommande "Consumer Control" (rapport 2). */
     private val DESCRIPTOR: ByteArray = intArrayOf(
-        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, // Keyboard
-        0x85, ID_KB,
-        0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, // modificateurs Ctrl/Shift/Alt/GUI
+        // --- Manette (rapport 1) : identique à GFN Pad
+        0x05, 0x01,             // Usage Page (Generic Desktop)
+        0x09, 0x05,             // Usage (Game Pad)
+        0xA1, 0x01,             // Collection (Application)
+        0x85, 1,        //   Report ID (1)
+
+        0x05, 0x09,             //   Usage Page (Button)
+        0x19, 0x01, 0x29, 0x0F, //   Usage Min 1 / Max 15
+        0x15, 0x00, 0x25, 0x01, //   Logical 0..1
+        0x75, 0x01, 0x95, 0x0F, //   15 x 1 bit
+        0x81, 0x02,             //   Input (Data, Var, Abs)
+        0x75, 0x01, 0x95, 0x01, //   1 bit de padding
+        0x81, 0x03,
+
+        0x05, 0x01,             //   Usage Page (Generic Desktop)
+        0x09, 0x39,             //   Usage (Hat switch)
+        0x15, 0x00, 0x25, 0x07, //   Logical 0..7
+        0x35, 0x00, 0x46, 0x3B, 0x01, // Physical 0..315
+        0x65, 0x14,             //   Unit (degrés)
+        0x75, 0x04, 0x95, 0x01, //   1 x 4 bits
+        0x81, 0x42,             //   Input (Data, Var, Abs, Null state)
+        0x65, 0x00,             //   Unit (none)
+        0x45, 0x00,             //   Physical max 0 (= logique)
+        0x75, 0x04, 0x95, 0x01, //   4 bits de padding
+        0x81, 0x03,
+
+        0x09, 0x30, 0x09, 0x31, //   Usage X, Y   (stick gauche)
+        0x09, 0x32, 0x09, 0x35, //   Usage Z, Rz  (stick droit, convention Android)
+        0x15, 0x81, 0x25, 0x7F, //   Logical -127..127
+        0x75, 0x08, 0x95, 0x04, //   4 x 8 bits
+        0x81, 0x02,
+
+        0x05, 0x02,             //   Usage Page (Simulation Controls)
+        0x09, 0xC5, 0x09, 0xC4, //   Usage Brake (LT), Accelerator (RT)
+        0x15, 0x00, 0x26, 0xFF, 0x00, // Logical 0..255
+        0x75, 0x08, 0x95, 0x02, //   2 x 8 bits
+        0x81, 0x02,
+        0xC0,                   // End Collection
+        // --- Clavier (rapport 2) : identique dans GFN Pad et TV Remote
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01,
+        0x85, 0x02,
+        0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7,
         0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
-        0x95, 0x01, 0x75, 0x08, 0x81, 0x03, // réservé
+        0x95, 0x01, 0x75, 0x08, 0x81, 0x03,
         0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65,
-        0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00, // 6 touches
+        0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
         0xC0,
-        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, // Consumer Control
-        0x85, ID_CC,
+        // --- Télécommande / multimédia (rapport 3)
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01,
+        0x85, 0x03,
         0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
         0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
         0xC0,
@@ -118,10 +158,10 @@ object RemoteHid {
         attempts++
         main.removeCallbacks(regTimeout)
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "Télécommande TV",
-            "Télécommande et clavier",
-            "TV Remote",
-            BluetoothHidDevice.SUBCLASS1_KEYBOARD,
+            "Phone Pad",
+            "Manette + télécommande + clavier",
+            "phone-gfn-pad",
+            (BluetoothHidDevice.SUBCLASS1_KEYBOARD.toInt() or BluetoothHidDevice.SUBCLASS2_GAMEPAD.toInt()).toByte(),
             DESCRIPTOR,
         )
         // Certains constructeurs refusent les paramètres QoS : on alterne avec / sans.
@@ -202,7 +242,7 @@ object RemoteHid {
         }
 
         override fun onGetReport(d: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            hid?.replyReport(d, type, id, ByteArray(if (id.toInt() == ID_CC) 2 else 8))
+            hid?.replyReport(d, type, id, when (id.toInt()) { 1 -> byteArrayOf(0, 0, 8, 0, 0, 0, 0, 0, 0); ID_CC -> ByteArray(2); else -> ByteArray(8) })
         }
     }
 

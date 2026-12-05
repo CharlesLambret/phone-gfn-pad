@@ -62,6 +62,21 @@ object HidGamepad {
         0x75, 0x08, 0x95, 0x02, //   2 x 8 bits
         0x81, 0x02,
         0xC0,                   // End Collection
+        // --- Clavier (rapport 2) : identique dans GFN Pad et TV Remote
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01,
+        0x85, 0x02,
+        0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7,
+        0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+        0x95, 0x01, 0x75, 0x08, 0x81, 0x03,
+        0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65,
+        0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
+        0xC0,
+        // --- Télécommande / multimédia (rapport 3)
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01,
+        0x85, 0x03,
+        0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
+        0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
+        0xC0,
     ).map { it.toByte() }.toByteArray()
 
     private lateinit var appCtx: Context
@@ -141,10 +156,10 @@ object HidGamepad {
         attempts++
         main.removeCallbacks(regTimeout)
         val sdp = BluetoothHidDeviceAppSdpSettings(
-            "GFN Pad",
-            "Manette virtuelle GeForce NOW",
-            "GFN Pad",
-            BluetoothHidDevice.SUBCLASS2_GAMEPAD,
+            "Phone Pad",
+            "Manette + télécommande + clavier",
+            "phone-gfn-pad",
+            (BluetoothHidDevice.SUBCLASS1_KEYBOARD.toInt() or BluetoothHidDevice.SUBCLASS2_GAMEPAD.toInt()).toByte(),
             DESCRIPTOR,
         )
         // Certains constructeurs refusent les paramètres QoS : on alterne avec / sans.
@@ -224,7 +239,7 @@ object HidGamepad {
         }
 
         override fun onGetReport(d: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
-            hid?.replyReport(d, type, id, lastReport)
+            hid?.replyReport(d, type, id, when (id.toInt()) { REPORT_ID -> lastReport; 3 -> ByteArray(2); else -> ByteArray(8) })
         }
     }
 
