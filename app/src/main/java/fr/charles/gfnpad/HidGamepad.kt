@@ -103,6 +103,12 @@ object HidGamepad {
 
     fun isBluetoothOn(): Boolean = adapter?.isEnabled == true
 
+    val btAdapter: BluetoothAdapter? get() = adapter
+
+    /** Appareil en cours de connexion (pour l'affichage). */
+    val connecting: BluetoothDevice?
+        get() = if (state == BluetoothProfile.STATE_CONNECTING) pending else null
+
     private val serviceListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             if (profile != BluetoothProfile.HID_DEVICE) return
