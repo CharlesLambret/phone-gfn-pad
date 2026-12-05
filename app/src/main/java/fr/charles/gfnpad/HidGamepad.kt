@@ -247,6 +247,12 @@ object HidGamepad {
         notifyChanged()
     }
 
+    /** Se reconnecte à la dernière TV utilisée. */
+    fun reconnect() {
+        if (!registered) { retry(); return }
+        (device ?: lastDevice())?.let { connect(it) }
+    }
+
     fun disconnect() {
         pending = null
         device?.let { hid?.disconnect(it) }

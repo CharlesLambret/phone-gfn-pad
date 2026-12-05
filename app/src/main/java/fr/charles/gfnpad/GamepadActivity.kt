@@ -11,7 +11,10 @@ import android.view.WindowManager
 class GamepadActivity : Activity() {
 
     private lateinit var pad: GamepadView
-    private val listener: () -> Unit = { pad.status = HidGamepad.statusText() }
+    private val listener: () -> Unit = {
+        pad.status = HidGamepad.statusText()
+        pad.connected = HidGamepad.device != null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -19,7 +22,12 @@ class GamepadActivity : Activity() {
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        pad = GamepadView(this) { HidGamepad.send(it) }
+        pad = GamepadView(
+            this,
+            onState = { HidGamepad.send(it) },
+            onExit = { finish() },
+            onReconnect = { HidGamepad.reconnect() },
+        )
         setContentView(pad)
         HidGamepad.init(this)
     }

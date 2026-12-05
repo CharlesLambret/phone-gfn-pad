@@ -27,7 +27,15 @@ import kotlin.math.roundToInt
 class GamepadView(
     context: Context,
     private val onState: (GamepadState) -> Unit,
+    private val onExit: () -> Unit,
+    private val onReconnect: () -> Unit,
 ) : View(context) {
+
+    /** Boutons de l'app (pas envoyés à la TV). */
+    private val exitRect = RectF()
+    private val reconnectRect = RectF()
+    var connected: Boolean = false
+        set(v) { field = v; invalidate() }
 
     private class Button(val label: String, val bit: Int, val round: Boolean, val color: Int = Color.WHITE) {
         val rect = RectF()
@@ -131,6 +139,10 @@ class GamepadView(
         circ(Btn.L3, .06f * W, .86f * H, .055f * H)
         circ(Btn.R3, .76f * W, .88f * H, .05f * H)
 
+        val ch = .07f * H
+        exitRect.set(.36f * W, .40f * H, .48f * W, .40f * H + ch)
+        reconnectRect.set(.52f * W, .40f * H, .66f * W, .40f * H + ch)
+
         // Évite que le geste "retour" d'Android se déclenche en jouant sur les bords.
         if (Build.VERSION.SDK_INT >= 29) {
             systemGestureExclusionRects = listOf(Rect(0, 0, (0.25f * W).toInt(), h), Rect((0.75f * W).toInt(), 0, w, h))
@@ -162,9 +174,21 @@ class GamepadView(
             c.drawText(b.label, cx, cy - (text.descent() + text.ascent()) / 2f, text)
         }
 
+        drawChip(c, exitRect, "← Menu", Color.argb(200, 255, 255, 255))
+        if (!connected) drawChip(c, reconnectRect, "↻ Reconnecter", green)
+
         drawStick(c, leftStick)
         drawStick(c, rightStick)
         drawDpad(c)
+    }
+
+    private fun drawChip(c: Canvas, r: RectF, label: String, color: Int) {
+        fill.color = Color.argb(40, 255, 255, 255)
+        val rr = r.height() / 2f
+        c.drawRoundRect(r, rr, rr, fill)
+        text.color = color
+        text.textSize = r.height() * 0.45f
+        c.drawText(label, r.centerX(), r.centerY() - (text.descent() + text.ascent()) / 2f, text)
     }
 
     private fun drawStick(c: Canvas, s: Stick) {
@@ -208,6 +232,8 @@ class GamepadView(
                 val i = e.actionIndex
                 val id = e.getPointerId(i)
                 val x = e.getX(i); val y = e.getY(i)
+                if (exitRect.contains(x, y)) { onExit(); return true }
+                if (!connected && reconnectRect.contains(x, y)) { onReconnect(); return true }
                 targets[id] = when {
                     leftStick.hit(x, y) -> Target.S(leftStick)
                     rightStick.hit(x, y) -> Target.S(rightStick)
