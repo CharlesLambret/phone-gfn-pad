@@ -1,0 +1,220 @@
+package fr.charles.gfnpad
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHidDevice
+import android.bluetooth.BluetoothHidDeviceAppQosSettings
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * Fait passer le téléphone pour une manette Bluetooth HID standard.
+ * La TV la voit comme n'importe quelle manette : rien à installer côté TV.
+ */
+@SuppressLint("MissingPermission")
+object HidGamepad {
+
+    private const val REPORT_ID = 1
+    private const val PREFS = "gfnpad"
+    private const val KEY_LAST = "last_device"
+
+    /** Descripteur HID : 15 boutons, 1 hat (croix), 4 axes (2 sticks), 2 gâchettes analogiques. */
+    private val DESCRIPTOR: ByteArray = intArrayOf(
+        0x05, 0x01,             // Usage Page (Generic Desktop)
+        0x09, 0x05,             // Usage (Game Pad)
+        0xA1, 0x01,             // Collection (Application)
+        0x85, REPORT_ID,        //   Report ID (1)
+
+        0x05, 0x09,             //   Usage Page (Button)
+        0x19, 0x01, 0x29, 0x0F, //   Usage Min 1 / Max 15
+        0x15, 0x00, 0x25, 0x01, //   Logical 0..1
+        0x75, 0x01, 0x95, 0x0F, //   15 x 1 bit
+        0x81, 0x02,             //   Input (Data, Var, Abs)
+        0x75, 0x01, 0x95, 0x01, //   1 bit de padding
+        0x81, 0x03,
+
+        0x05, 0x01,             //   Usage Page (Generic Desktop)
+        0x09, 0x39,             //   Usage (Hat switch)
+        0x15, 0x00, 0x25, 0x07, //   Logical 0..7
+        0x35, 0x00, 0x46, 0x3B, 0x01, // Physical 0..315
+        0x65, 0x14,             //   Unit (degrés)
+        0x75, 0x04, 0x95, 0x01, //   1 x 4 bits
+        0x81, 0x42,             //   Input (Data, Var, Abs, Null state)
+        0x65, 0x00,             //   Unit (none)
+        0x45, 0x00,             //   Physical max 0 (= logique)
+        0x75, 0x04, 0x95, 0x01, //   4 bits de padding
+        0x81, 0x03,
+
+        0x09, 0x30, 0x09, 0x31, //   Usage X, Y   (stick gauche)
+        0x09, 0x32, 0x09, 0x35, //   Usage Z, Rz  (stick droit, convention Android)
+        0x15, 0x81, 0x25, 0x7F, //   Logical -127..127
+        0x75, 0x08, 0x95, 0x04, //   4 x 8 bits
+        0x81, 0x02,
+
+        0x05, 0x02,             //   Usage Page (Simulation Controls)
+        0x09, 0xC5, 0x09, 0xC4, //   Usage Brake (LT), Accelerator (RT)
+        0x15, 0x00, 0x26, 0xFF, 0x00, // Logical 0..255
+        0x75, 0x08, 0x95, 0x02, //   2 x 8 bits
+        0x81, 0x02,
+        0xC0,                   // End Collection
+    ).map { it.toByte() }.toByteArray()
+
+    private lateinit var appCtx: Context
+    private var adapter: BluetoothAdapter? = null
+    private var hid: BluetoothHidDevice? = null
+    private var proxyRequested = false
+
+    var supported = true
+        private set
+    var registered = false
+        private set
+    var device: BluetoothDevice? = null
+        private set
+    private var state = BluetoothProfile.STATE_DISCONNECTED
+    private var pending: BluetoothDevice? = null
+    private var lastReport = GamepadState().toReport()
+
+    private val listeners = mutableSetOf<() -> Unit>()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
+    private fun notifyChanged() = main.post { listeners.toList().forEach { it() } }
+
+    fun init(ctx: Context): Boolean {
+        if (proxyRequested) return supported
+        appCtx = ctx.applicationContext
+        val a = appCtx.getSystemService(BluetoothManager::class.java)?.adapter
+        if (a == null) {
+            supported = false
+            return false
+        }
+        adapter = a
+        supported = a.getProfileProxy(appCtx, serviceListener, BluetoothProfile.HID_DEVICE)
+        proxyRequested = supported
+        notifyChanged()
+        return supported
+    }
+
+    fun isBluetoothOn(): Boolean = adapter?.isEnabled == true
+
+    private val serviceListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            if (profile != BluetoothProfile.HID_DEVICE) return
+            hid = proxy as BluetoothHidDevice
+            register()
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            hid = null
+            registered = false
+            device = null
+            state = BluetoothProfile.STATE_DISCONNECTED
+            notifyChanged()
+        }
+    }
+
+    private fun register() {
+        val sdp = BluetoothHidDeviceAppSdpSettings(
+            "GFN Pad",
+            "Manette virtuelle GeForce NOW",
+            "GFN Pad",
+            BluetoothHidDevice.SUBCLASS2_GAMEPAD,
+            DESCRIPTOR,
+        )
+        val qos = BluetoothHidDeviceAppQosSettings(
+            BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
+            800, 9, 0, 11250, BluetoothHidDeviceAppQosSettings.MAX,
+        )
+        hid?.registerApp(sdp, null, qos, appCtx.mainExecutor, callback)
+    }
+
+    private val callback = object : BluetoothHidDevice.Callback() {
+        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
+            registered = isRegistered
+            if (isRegistered) {
+                val target = pending ?: pluggedDevice ?: lastDevice()
+                if (target != null && device == null) {
+                    pending = target
+                    hid?.connect(target)
+                }
+            } else {
+                device = null
+                state = BluetoothProfile.STATE_DISCONNECTED
+            }
+            notifyChanged()
+        }
+
+        override fun onConnectionStateChanged(d: BluetoothDevice, newState: Int) {
+            state = newState
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> {
+                    device = d
+                    pending = null
+                    appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(KEY_LAST, d.address).apply()
+                }
+                BluetoothProfile.STATE_CONNECTING -> pending = d
+                BluetoothProfile.STATE_DISCONNECTED -> if (device == null || device == d) device = null
+            }
+            notifyChanged()
+        }
+
+        override fun onGetReport(d: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
+            hid?.replyReport(d, type, id, lastReport)
+        }
+    }
+
+    private fun lastDevice(): BluetoothDevice? {
+        val addr = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LAST, null) ?: return null
+        return bondedDevices().firstOrNull { it.address == addr }
+    }
+
+    fun bondedDevices(): List<BluetoothDevice> =
+        adapter?.bondedDevices?.sortedBy { it.name ?: it.address } ?: emptyList()
+
+    fun connect(d: BluetoothDevice) {
+        pending = d
+        val h = hid
+        if (h != null && registered) {
+            device?.let { if (it != d) h.disconnect(it) }
+            h.connect(d)
+        } // sinon : la connexion partira dès que l'enregistrement HID est confirmé
+        notifyChanged()
+    }
+
+    fun disconnect() {
+        pending = null
+        device?.let { hid?.disconnect(it) }
+    }
+
+    /** Envoie l'état à la TV (uniquement s'il a changé). */
+    fun send(s: GamepadState) {
+        val r = s.toReport()
+        if (r.contentEquals(lastReport)) return
+        lastReport = r
+        val d = device ?: return
+        hid?.sendReport(d, REPORT_ID, r)
+    }
+
+    fun name(d: BluetoothDevice): String = d.name ?: d.address
+
+    fun statusText(): String {
+        device?.let { return "✅ Connecté à ${name(it)}" }
+        return when {
+            !supported -> "❌ Ce téléphone ne prend pas en charge le mode manette Bluetooth (profil HID Device)."
+            !isBluetoothOn() -> "Bluetooth désactivé."
+            hid == null -> "⏳ Initialisation du Bluetooth…"
+            !registered -> "⏳ Activation du mode manette…"
+            state == BluetoothProfile.STATE_CONNECTING ->
+                "🔄 Connexion à ${pending?.let { name(it) } ?: "la TV"}…"
+            else -> "Prêt. Choisis ta TV dans la liste."
+        }
+    }
+}
