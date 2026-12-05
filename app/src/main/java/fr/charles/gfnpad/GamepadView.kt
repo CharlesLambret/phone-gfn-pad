@@ -47,7 +47,7 @@ class GamepadView(
         var cx = 0f; var cy = 0f; var r = 0f
         var vx = 0f; var vy = 0f
         var active = false
-        fun hit(x: Float, y: Float) = hypot(x - cx, y - cy) <= r * 1.4f
+        fun hit(x: Float, y: Float) = hypot(x - cx, y - cy) <= r * 1.25f
         fun set(x: Float, y: Float) {
             var dx = (x - cx) / r
             var dy = (y - cy) / r
@@ -128,16 +128,16 @@ class GamepadView(
         circ(Btn.HOME, .50f * W, .12f * H, sr * 1.15f)
         circ(Btn.MENU, .60f * W, .12f * H, sr)
 
-        leftStick.cx = .17f * W; leftStick.cy = .55f * H; leftStick.r = .17f * H
+        leftStick.cx = .17f * W; leftStick.cy = .62f * H; leftStick.r = .24f * H
         dpad.cx = .36f * W; dpad.cy = .78f * H; dpad.s = .13f * H
-        rightStick.cx = .64f * W; rightStick.cy = .78f * H; rightStick.r = .15f * H
+        rightStick.cx = .64f * W; rightStick.cy = .74f * H; rightStick.r = .22f * H
 
         val ax = .85f * W; val ay = .55f * H; val d = .13f * H; val br = .075f * H
         circ(Btn.Y, ax, ay - d, br); circ(Btn.A, ax, ay + d, br)
         circ(Btn.X, ax - d, ay, br); circ(Btn.B, ax + d, ay, br)
 
-        circ(Btn.L3, .06f * W, .86f * H, .055f * H)
-        circ(Btn.R3, .76f * W, .88f * H, .05f * H)
+        circ(Btn.L3, .31f * W, .42f * H, .05f * H)
+        circ(Btn.R3, .80f * W, .92f * H, .05f * H)
 
         val ch = .07f * H
         exitRect.set(.36f * W, .40f * H, .48f * W, .40f * H + ch)
