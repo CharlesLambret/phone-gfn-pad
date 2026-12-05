@@ -42,7 +42,6 @@ class MainActivity : Activity() {
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
     private lateinit var openPad: TextView
-    private lateinit var openRemote: TextView
     private lateinit var retryBtn: TextView
     private lateinit var scanBtn: TextView
     private lateinit var scanProgress: ProgressBar
@@ -70,8 +69,8 @@ class MainActivity : Activity() {
             setPadding(px(18), px(28), px(18), px(28))
         }
 
-        root.addView(text("TV Pad", 30f, Color.WHITE, bold = true))
-        root.addView(text("Manette, télécommande et clavier pour ta TV.", 15f, grey).apply {
+        root.addView(text("GFN Pad", 30f, Color.WHITE, bold = true))
+        root.addView(text("Ton téléphone devient une manette pour ta TV.", 15f, grey).apply {
             setPadding(0, px(2), 0, px(18))
         })
 
@@ -79,18 +78,12 @@ class MainActivity : Activity() {
         val status = card()
         statusTitle = text("", 20f, Color.WHITE, bold = true)
         statusSub = text("", 14f, grey).apply { setPadding(0, px(4), 0, px(14)) }
-        openPad = bigButton("🎮  Manette (GeForce NOW)") {
+        openPad = bigButton("🎮  Ouvrir la manette") {
             startActivity(Intent(this, GamepadActivity::class.java))
         }
         status.addView(statusTitle)
         status.addView(statusSub)
         status.addView(openPad)
-        openRemote = bigButton("📺  Télécommande & clavier") {
-            startActivity(Intent(this, RemoteActivity::class.java))
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) }
-        }
-        status.addView(openRemote)
         retryBtn = text("↻  Réessayer l'activation du mode manette", 14f, green, bold = true).apply {
             setPadding(0, px(14), 0, 0)
             setOnClickListener { HidGamepad.retry() }
@@ -189,7 +182,7 @@ class MainActivity : Activity() {
             !HidGamepad.isBluetoothOn() -> setStatus("Bluetooth désactivé", "Active le Bluetooth du téléphone.", false)
             HidGamepad.gaveUp -> setStatus("❌  Mode manette refusé", "Ton téléphone (${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}) refuse de se faire passer pour une manette. ${HidGamepad.lastError ?: ""}", false)
             !HidGamepad.registered -> setStatus("⏳  Activation du mode manette…", HidGamepad.lastError ?: "Quelques secondes…", false)
-            connected != null -> setStatus("✅  Connecté", "${HidGamepad.name(connected)} — choisis un mode ci-dessus.", true)
+            connected != null -> setStatus("✅  Connecté", "${HidGamepad.name(connected)} — lance GeForce NOW sur la TV et ouvre la manette.", true)
             connecting != null -> setStatus("Connexion…", "Connexion à ${HidGamepad.name(connecting)}.", false)
             else -> setStatus("Pas connecté", "Ajoute ta TV ci-dessous (une seule fois), ou touche-la dans « Mes TV ».", false)
         }
@@ -240,7 +233,6 @@ class MainActivity : Activity() {
         statusTitle.setTextColor(if (ok) green else Color.WHITE)
         statusSub.text = sub
         openPad.alpha = if (ok) 1f else 0.55f
-        openRemote.alpha = openPad.alpha
     }
 
     // ---------------------------------------------------------------- Bluetooth

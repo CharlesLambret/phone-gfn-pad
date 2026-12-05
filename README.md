@@ -1,6 +1,5 @@
-# TV Pad
+# GFN Pad
 
-> Une seule app, deux modes : **Manette** (GeForce NOW) et **Télécommande & clavier** (joystick, retour/accueil, volume, saisie directe, copier-coller). Les deux modes partagent le même appareil Bluetooth côté TV : pas de réappairage pour passer de l'un à l'autre.
 
 Transforme un téléphone Android en **manette Bluetooth** pour une TV Android / Google TV (TCL…),
 avec une disposition proche de la manette tactile GeForce NOW.
