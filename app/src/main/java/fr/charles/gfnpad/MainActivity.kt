@@ -241,7 +241,7 @@ class MainActivity : Activity() {
 
     private fun isTv(d: BluetoothDevice, cls: BluetoothClass?): Boolean {
         val n = (d.name ?: "").lowercase()
-        if (listOf("tv", "tcl", "android", "google", "chromecast", "bravia", "shield").any { n.contains(it) }) return true
+        if (listOf("tv", "télé", "tele", "tcl", "android", "google", "chromecast", "bravia", "shield").any { n.contains(it) }) return true
         val c = cls ?: return false
         return c.deviceClass in setOf(
             BluetoothClass.Device.AUDIO_VIDEO_VIDEO_DISPLAY_AND_LOUDSPEAKER,
