@@ -259,7 +259,7 @@ object HidGamepad {
     }
 
     /**
-     * Mode faible latence : renvoie l'état ~60 fois/s pendant que la manette est à l'écran.
+     * Mode faible latence : renvoie l'état 10 fois/s (assez pour éviter la veille Bluetooth, léger pour le Wi-Fi de la TV) pendant que la manette est à l'écran.
      * Le lien Bluetooth reste actif (pas de mise en veille "sniff"), donc le premier appui
      * après une pause part immédiatement.
      */
@@ -267,7 +267,7 @@ object HidGamepad {
         override fun run() {
             val d = device
             if (d != null) hid?.sendReport(d, REPORT_ID, lastReport)
-            main.postDelayed(this, 16)
+            main.postDelayed(this, 100)
         }
     }
 
