@@ -259,6 +259,11 @@ object RemoteHid {
     fun consumerDown(usage: Int) = worker.execute { cc(usage) }
     fun consumerUp() = worker.execute { cc(0) }
 
+    fun consumerTap(usage: Int) = worker.execute {
+        cc(usage); Thread.sleep(GAP_MS * 3)
+        cc(0); Thread.sleep(GAP_MS)
+    }
+
     fun tap(code: Int, mods: Int = 0, times: Int = 1) = worker.execute {
         repeat(times) {
             kb(mods, code); Thread.sleep(GAP_MS)

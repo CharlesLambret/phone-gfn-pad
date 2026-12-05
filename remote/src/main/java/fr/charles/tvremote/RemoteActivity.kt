@@ -166,7 +166,6 @@ class RemoteActivity : Activity() {
 
     private fun buildRemote(): View {
         val w = resources.displayMetrics.widthPixels
-        val d = (w * 0.22f).toInt()       // touches de la croix
         val wide = (w * 0.27f).toInt()    // touches larges
         val h = px(58)
 
@@ -178,26 +177,16 @@ class RemoteActivity : Activity() {
 
         col.addView(row(ccKey("⏻  Veille", KeyMap.CC_POWER, wide, px(46), 14f)))
 
-        // Croix directionnelle
-        val pad = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(cardBg)
-            }
-            setPadding(px(8), px(8), px(8), px(8))
-            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                topMargin = px(12); bottomMargin = px(12)
-            }
-        }
-        pad.addView(row(space(d), kbKey("▲", KeyMap.UP, d, d, 26f), space(d)))
-        pad.addView(row(
-            kbKey("◀", KeyMap.LEFT, d, d, 26f),
-            ccKey("OK", KeyMap.CC_SELECT, d, d, 22f, green, round = true),
-            kbKey("▶", KeyMap.RIGHT, d, d, 26f),
-        ))
-        pad.addView(row(space(d), kbKey("▼", KeyMap.DOWN, d, d, 26f), space(d)))
-        col.addView(pad)
+        // Joystick central : glisser = flèches (répétées), tap = OK
+        val size = (w * 0.78f).toInt()
+        col.addView(JoyPad(
+            this,
+            canSend = { connected() },
+            onDirection = { RemoteHid.tap(it) },
+            onOk = { RemoteHid.consumerTap(KeyMap.CC_SELECT) },
+        ).apply {
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { topMargin = px(14); bottomMargin = px(14) }
+        })
 
         col.addView(row(
             ccKey("↩  Retour", KeyMap.CC_BACK, wide, h, 15f),
