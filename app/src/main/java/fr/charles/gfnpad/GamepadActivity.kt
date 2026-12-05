@@ -28,12 +28,14 @@ class GamepadActivity : Activity() {
         super.onResume()
         hideSystemUi()
         HidGamepad.addListener(listener)
+        HidGamepad.setLowLatency(true)
         listener()
     }
 
     override fun onPause() {
         super.onPause()
         pad.reset() // évite un bouton "coincé" côté TV
+        HidGamepad.setLowLatency(false)
         HidGamepad.removeListener(listener)
     }
 
