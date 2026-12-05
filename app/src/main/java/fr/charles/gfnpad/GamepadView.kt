@@ -129,7 +129,7 @@ class GamepadView(
         circ(Btn.X, ax - d, ay, br); circ(Btn.B, ax + d, ay, br)
 
         circ(Btn.L3, .06f * W, .86f * H, .055f * H)
-        circ(Btn.R3, .76f * W, .93f * H, .05f * H)
+        circ(Btn.R3, .76f * W, .88f * H, .05f * H)
 
         // Évite que le geste "retour" d'Android se déclenche en jouant sur les bords.
         if (Build.VERSION.SDK_INT >= 29) {

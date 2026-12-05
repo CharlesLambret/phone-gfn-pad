@@ -125,7 +125,21 @@ object HidGamepad {
         }
     }
 
+    private const val MAX_ATTEMPTS = 6
+    private var attempts = 0
+    private var everRegistered = false
+
+    /** Dernier problème rencontré à l'activation (affiché à l'écran pour diagnostiquer). */
+    var lastError: String? = null
+        private set
+    val gaveUp: Boolean get() = !registered && attempts >= MAX_ATTEMPTS
+
+    private val regTimeout = Runnable { if (!registered) retryRegister("sans réponse du système") }
+
     private fun register() {
+        val h = hid ?: return
+        attempts++
+        main.removeCallbacks(regTimeout)
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "GFN Pad",
             "Manette virtuelle GeForce NOW",
@@ -133,17 +147,55 @@ object HidGamepad {
             BluetoothHidDevice.SUBCLASS2_GAMEPAD,
             DESCRIPTOR,
         )
-        val qos = BluetoothHidDeviceAppQosSettings(
+        // Certains constructeurs refusent les paramètres QoS : on alterne avec / sans.
+        val qos = if (attempts % 2 == 1) null else BluetoothHidDeviceAppQosSettings(
             BluetoothHidDeviceAppQosSettings.SERVICE_BEST_EFFORT,
             800, 9, 0, 11250, BluetoothHidDeviceAppQosSettings.MAX,
         )
-        hid?.registerApp(sdp, null, qos, appCtx.mainExecutor, callback)
+        val ok = try {
+            h.registerApp(sdp, null, qos, appCtx.mainExecutor, callback)
+        } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            false
+        }
+        if (!ok) {
+            retryRegister("refusée par le système")
+            return
+        }
+        main.postDelayed(regTimeout, 4000)
+        notifyChanged()
+    }
+
+    private fun retryRegister(reason: String) {
+        lastError = "Activation $reason (essai $attempts/$MAX_ATTEMPTS)"
+        notifyChanged()
+        if (attempts >= MAX_ATTEMPTS) return
+        // Libère un éventuel enregistrement fantôme (autre app ou ancienne instance).
+        try { hid?.unregisterApp() } catch (_: Exception) { }
+        main.postDelayed({ register() }, 1000)
+    }
+
+    /** Relance l'activation depuis zéro. */
+    fun retry() {
+        attempts = 0
+        lastError = null
+        if (hid == null) {
+            proxyRequested = false
+            init(appCtx)
+        } else {
+            try { hid?.unregisterApp() } catch (_: Exception) { }
+            main.postDelayed({ register() }, 500)
+        }
+        notifyChanged()
     }
 
     private val callback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
             registered = isRegistered
             if (isRegistered) {
+                everRegistered = true
+                lastError = null
+                main.removeCallbacks(regTimeout)
                 val target = pending ?: pluggedDevice ?: lastDevice()
                 if (target != null && device == null) {
                     pending = target
@@ -217,6 +269,8 @@ object HidGamepad {
             !supported -> "❌ Ce téléphone ne prend pas en charge le mode manette Bluetooth (profil HID Device)."
             !isBluetoothOn() -> "Bluetooth désactivé."
             hid == null -> "⏳ Initialisation du Bluetooth…"
+            gaveUp -> "❌ Le téléphone refuse le mode manette. ${lastError ?: ""}"
+            !registered && lastError != null -> "⏳ Activation du mode manette… ($lastError)"
             !registered -> "⏳ Activation du mode manette…"
             state == BluetoothProfile.STATE_CONNECTING ->
                 "🔄 Connexion à ${pending?.let { name(it) } ?: "la TV"}…"

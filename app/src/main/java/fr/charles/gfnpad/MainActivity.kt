@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
     private lateinit var openPad: TextView
+    private lateinit var retryBtn: TextView
     private lateinit var scanBtn: TextView
     private lateinit var scanProgress: ProgressBar
     private lateinit var scanHint: TextView
@@ -83,6 +84,11 @@ class MainActivity : Activity() {
         status.addView(statusTitle)
         status.addView(statusSub)
         status.addView(openPad)
+        retryBtn = text("↻  Réessayer l'activation du mode manette", 14f, green, bold = true).apply {
+            setPadding(0, px(14), 0, 0)
+            setOnClickListener { HidGamepad.retry() }
+        }
+        status.addView(retryBtn)
         root.addView(status)
 
         // --- Ajouter une TV
@@ -174,10 +180,14 @@ class MainActivity : Activity() {
             !hasPermissions() -> setStatus("Autorisation nécessaire", "Accepte la permission « Appareils à proximité » pour continuer.", false)
             !HidGamepad.supported -> setStatus("Téléphone incompatible", "Ce téléphone ne permet pas de se faire passer pour une manette Bluetooth.", false)
             !HidGamepad.isBluetoothOn() -> setStatus("Bluetooth désactivé", "Active le Bluetooth du téléphone.", false)
+            HidGamepad.gaveUp -> setStatus("❌  Mode manette refusé", "Ton téléphone (${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}) refuse de se faire passer pour une manette. ${HidGamepad.lastError ?: ""}", false)
+            !HidGamepad.registered -> setStatus("⏳  Activation du mode manette…", HidGamepad.lastError ?: "Quelques secondes…", false)
             connected != null -> setStatus("✅  Connecté", "${HidGamepad.name(connected)} — lance GeForce NOW sur la TV et ouvre la manette.", true)
             connecting != null -> setStatus("Connexion…", "Connexion à ${HidGamepad.name(connecting)}.", false)
             else -> setStatus("Pas connecté", "Ajoute ta TV ci-dessous (une seule fois), ou touche-la dans « Mes TV ».", false)
         }
+
+        retryBtn.visibility = if (hasPermissions() && !HidGamepad.registered && HidGamepad.lastError != null) View.VISIBLE else View.GONE
 
         // Recherche
         scanBtn.text = if (scanning) "⏹  Arrêter la recherche" else "🔍  Rechercher ma TV"
@@ -237,7 +247,6 @@ class MainActivity : Activity() {
             BluetoothClass.Device.AUDIO_VIDEO_VIDEO_DISPLAY_AND_LOUDSPEAKER,
             BluetoothClass.Device.AUDIO_VIDEO_VIDEO_MONITOR,
             BluetoothClass.Device.AUDIO_VIDEO_SET_TOP_BOX,
-            BluetoothClass.Device.AUDIO_VIDEO_VIDEO_UNKNOWN,
         )
     }
 
