@@ -47,7 +47,7 @@ class RemoteActivity : Activity() {
     private lateinit var layoutUs: TextView
     private lateinit var layoutFr: TextView
 
-    private var layout = KeyLayout.US
+    private var kbLayout = KeyLayout.US
     private var suppress = false
     private var lastWarn = 0L
     private val listener: () -> Unit = { updateStatus() }
@@ -56,7 +56,7 @@ class RemoteActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        layout = runCatching {
+        kbLayout = runCatching {
             KeyLayout.valueOf(prefs().getString("layout", "US") ?: "US")
         }.getOrDefault(KeyLayout.US)
         RemoteHid.init(this)
@@ -250,7 +250,7 @@ class RemoteActivity : Activity() {
                     val deletes = oldLen - start
                     if (deletes > 0) RemoteHid.tap(KeyMap.BACKSPACE, times = deletes)
                     val tail = s.subSequence(start, s.length).toString()
-                    if (tail.isNotEmpty()) RemoteHid.type(tail, layout)
+                    if (tail.isNotEmpty()) RemoteHid.type(tail, kbLayout)
                 }
                 override fun afterTextChanged(s: Editable) {}
             })
@@ -293,7 +293,7 @@ class RemoteActivity : Activity() {
                 val t = paste.text.toString()
                 if (t.isEmpty()) return@button
                 if (!connected()) return@button
-                RemoteHid.type(t, layout)
+                RemoteHid.type(t, kbLayout)
                 Toast.makeText(this@RemoteActivity, "Envoi de ${t.length} caractères…", Toast.LENGTH_SHORT).show()
             })
             addView(button("✕", keyBg, Color.WHITE, 0.5f) { paste.setText("") })
@@ -312,11 +312,11 @@ class RemoteActivity : Activity() {
         r.addView(layoutUs)
         r.addView(layoutFr)
         r.addView(button("Tester", keyBg, green, 0.8f) {
-            if (connected()) RemoteHid.type("azerty é@", layout)
+            if (connected()) RemoteHid.type("azerty é@", kbLayout)
         })
         c3.addView(r)
         col.addView(c3)
-        setLayout(layout)
+        setLayout(kbLayout)
 
         col.addView(text(
             "Astuce : quand le téléphone est connecté comme clavier, la TV n'affiche plus son clavier à l'écran — c'est normal.",
@@ -326,7 +326,7 @@ class RemoteActivity : Activity() {
     }
 
     private fun setLayout(l: KeyLayout) {
-        layout = l
+        kbLayout = l
         prefs().edit().putString("layout", l.name).apply()
         layoutUs.background = rounded(if (l == KeyLayout.US) green else keyBg, 12)
         layoutUs.setTextColor(if (l == KeyLayout.US) Color.BLACK else Color.WHITE)
